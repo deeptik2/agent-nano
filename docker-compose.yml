@@ -1,0 +1,49 @@
+services:
+  # Service 1: Ollama (The Brain)
+  # This runs the API server and the model itself
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama
+    ports:
+      - "11434:11434"  # Exposes port 11434 so Python/CURL can talk to it
+    volumes:
+      - ollama_storage:/root/.ollama  # Persistent storage for downloaded models
+    restart: always
+    entrypoint: ["/bin/sh", "-c", "ollama serve & sleep 5 && ollama pull llama3.2:1b && wait"]
+    # UNCOMMENT BELOW FOR NVIDIA GPU SUPPORT
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+  # Service 2: Open WebUI (The Interface)
+  # A ChatGPT-style website to chat with your models
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: open-webui
+    ports:
+      - "3000:8080"    # Maps port 3000 on your PC to 8080 in the container
+    environment:
+      - OLLAMA_BASE_URL=http://ollama:11434  # Internal Docker network address
+    volumes:
+      - open-webui_storage:/app/backend/data # Saves chat history
+    depends_on:
+      - ollama
+    restart: always
+
+  # Service 3: Kubernetes MCP Server
+  k8s-mcp:
+    image: artifactory.prod.hulu.com/hulu-docker/aiadvance/kubernetes-mcp-server/kubernetes-mcp-server:main
+    container_name: k8s-mcp
+    environment:
+      - KUBECONFIG_YAML=$(cat ~/.kube/config)
+    volumes:
+      - ~/.kube/config:/root/.kube/config:ro
+    restart: always
+
+volumes:
+  ollama_storage:
+  open-webui_storage:
